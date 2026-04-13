@@ -1,0 +1,644 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --a:#ff8c00;--a2:#cc6a00;--ag:rgba(255,140,0,0.3);
+  --bg0:#0d0500;--bg1:#150900;--bg2:#1f0e00;--bg3:#2a1400;
+  --bd:#3a1800;--bd2:#5a2d00;
+  --tx:#ffcc88;--tx2:#cc8833;--tx3:#775533;
+  --gd:#ffd700;--gd2:#cc9900;
+  --wg:#44ff88;--cs:#ff44cc;
+}
+#wrap{background:var(--bg0);border-radius:16px;overflow:hidden;font-family:var(--font-sans);user-select:none;max-width:520px;margin:0 auto;}
+
+.top-bar{background:var(--bg1);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:8px 14px;}
+.logo{display:flex;flex-direction:column;}
+.logo-main{font-size:17px;font-weight:500;color:var(--a);letter-spacing:3px;}
+.logo-sub{font-size:9px;color:var(--tx3);letter-spacing:2px;}
+.top-right{display:flex;align-items:center;gap:8px;}
+.mode-pill{background:var(--bg3);border:1px solid var(--bd2);border-radius:20px;padding:3px 10px;font-size:10px;color:var(--tx2);letter-spacing:1px;}
+.jp-pill{background:var(--bg0);border:1px solid var(--gd2);border-radius:20px;padding:3px 10px;font-size:10px;color:var(--gd);display:flex;gap:4px;}
+
+/* EMITTER LOG */
+.emitter-log{background:#080300;border-bottom:1px solid var(--bd);padding:6px 12px;max-height:70px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+.log-row{display:flex;align-items:baseline;gap:6px;font-size:10px;opacity:1;transition:opacity .3s;}
+.log-row.stale{opacity:.35;}
+.log-ev{min-width:130px;font-weight:500;}
+.log-ev.broadcast{color:#4488ff;}
+.log-ev.broadcastAsync{color:#ff8844;}
+.log-ev.bookEvent{color:var(--a);}
+.log-ev.system{color:var(--tx3);}
+.log-ev.win{color:var(--wg);}
+.log-ev.cascade{color:var(--cs);}
+.log-msg{color:var(--tx3);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* CANVAS */
+.canvas-wrap{background:var(--bg1);padding:10px 12px;position:relative;}
+.board-bg{background:linear-gradient(160deg,#1a0800,#2a1200,#100600);border-radius:10px;padding:6px 6px 4px;position:relative;}
+.steam-row{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;}
+.sp{position:absolute;width:12px;height:12px;background:rgba(255,150,50,.1);border-radius:50%;animation:sp 3s ease-in infinite;}
+@keyframes sp{0%{opacity:0;transform:translateY(24px) scale(.3);}60%{opacity:.5;}100%{opacity:0;transform:translateY(0) scale(1.4);}}
+
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:2px;}
+.cell{
+  aspect-ratio:1;background:var(--bg2);border-radius:7px;
+  border:1.5px solid var(--bd);
+  display:flex;align-items:center;justify-content:center;
+  font-size:21px;cursor:pointer;
+  transition:transform .1s,border-color .1s;
+  position:relative;overflow:hidden;
+}
+.cell:hover:not(.dead){transform:scale(1.08);border-color:var(--a);}
+.cell.wild{border-color:#ff44cc;background:#1e0018;}
+.cell.bonus{border-color:var(--gd);background:#1a1400;}
+.cell.hl{border-color:var(--gd);border-width:2px;background:#2a1800;animation:hlp .45s ease alternate infinite;}
+@keyframes hlp{from{background:#2a1800;}to{background:#3d2200;}}
+.cell.explode{animation:expl .38s ease forwards;}
+@keyframes expl{0%{transform:scale(1);opacity:1;}45%{transform:scale(1.45) rotate(8deg);}100%{transform:scale(0) rotate(20deg);opacity:0;}}
+.cell.fall{animation:fall .2s ease forwards;}
+@keyframes fall{0%{transform:translateY(-60px);opacity:0;}100%{transform:translateY(0);opacity:1;}}
+.cell.spin{animation:cspin .09s steps(1) infinite;}
+@keyframes cspin{0%{transform:translateY(0);}30%{transform:translateY(-5px);}70%{transform:translateY(4px);}100%{transform:translateY(0);}}
+.badge{position:absolute;bottom:1px;right:2px;font-size:8px;color:var(--gd);}
+
+/* WIN OVERLAY */
+.win-ov{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(5,2,0,.9);border:1px solid var(--gd);border-radius:12px;
+  padding:14px 26px;text-align:center;z-index:10;pointer-events:none;}
+.win-ov.show{display:block;animation:ovIn .25s ease;}
+@keyframes ovIn{from{transform:translate(-50%,-50%) scale(.55);opacity:0;}to{transform:translate(-50%,-50%) scale(1);opacity:1;}}
+.ov-tier{font-size:11px;color:var(--tx3);letter-spacing:2px;text-transform:uppercase;}
+.ov-type{font-size:15px;font-weight:500;color:var(--gd);}
+.ov-amt{font-size:26px;font-weight:500;color:var(--wg);}
+
+/* WIN PANEL */
+.win-panel{background:var(--bg1);border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);padding:7px 14px;display:flex;align-items:center;justify-content:space-between;}
+.wp-block{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.wp-label{font-size:9px;color:var(--tx3);letter-spacing:1px;text-transform:uppercase;}
+.wp-val{font-size:16px;font-weight:500;color:var(--tx);}
+.wp-val.win{color:var(--wg);}
+.wp-val.big{color:var(--gd);animation:bigPulse .35s ease alternate infinite;}
+@keyframes bigPulse{from{opacity:1;}to{opacity:.4;}}
+.wp-val.cascade{color:var(--cs);}
+
+/* STATS */
+.stats{background:var(--bg0);display:flex;border-bottom:1px solid var(--bd);}
+.si{flex:1;padding:5px 8px;text-align:center;border-right:1px solid var(--bd);}
+.si:last-child{border:none;}
+.si-v{font-size:12px;font-weight:500;color:var(--tx);}
+.si-l{font-size:8px;color:var(--tx3);letter-spacing:1px;text-transform:uppercase;margin-top:1px;}
+
+/* CONTROLS */
+.controls{background:var(--bg1);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.c-left{display:flex;flex-direction:column;gap:3px;}
+.c-lbl{font-size:9px;color:var(--tx3);letter-spacing:1px;text-transform:uppercase;}
+.c-val{font-size:14px;font-weight:500;color:var(--tx);}
+.bet-row{display:flex;align-items:center;gap:5px;}
+.arr{width:23px;height:23px;background:var(--bg2);border:1px solid var(--bd2);border-radius:5px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--tx2);font-size:13px;}
+.arr:hover{background:var(--bg3);color:var(--a);}
+.bet-v{color:var(--tx);font-size:13px;font-weight:500;min-width:60px;text-align:center;}
+.spin-btn{width:54px;height:54px;background:var(--bg2);border:2px solid var(--bd2);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .1s,border-color .15s;}
+.spin-btn:hover{border-color:var(--a);transform:scale(1.06);}
+.spin-btn:active{transform:scale(.94);}
+.spin-btn.go{border-color:var(--a);background:var(--bg3);}
+.spin-btn.spinning svg{animation:si .52s linear infinite;}
+@keyframes si{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.icon-btn{width:32px;height:32px;background:var(--bg2);border:1px solid var(--bd);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx3);}
+.icon-btn:hover{color:var(--a);border-color:var(--bd2);}
+.icon-btn.on{color:var(--a);border-color:var(--a);}
+
+/* SUPER BUYS */
+.buys{background:var(--bg0);border-top:1px solid var(--bd);padding:10px 12px;}
+.buys-title{font-size:9px;color:var(--tx3);letter-spacing:2px;text-transform:uppercase;margin-bottom:7px;}
+.buys-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.buy{background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;cursor:pointer;transition:border-color .15s,transform .1s;}
+.buy:hover{border-color:var(--a);transform:translateY(-1px);}
+.buy.on{border:1.5px solid var(--a);background:var(--bg3);}
+.buy-name{font-size:12px;font-weight:500;color:var(--tx);margin-bottom:2px;}
+.buy-desc{font-size:10px;color:var(--tx3);margin-bottom:4px;line-height:1.4;}
+.buy-price{font-size:11px;color:var(--a);font-weight:500;}
+.buy.on .buy-price{color:var(--gd);}
+.buy-active{margin-top:7px;padding:4px 10px;background:var(--bg1);border:1px solid var(--a2);border-radius:6px;font-size:11px;color:var(--a);display:none;}
+
+/* PAY TABLE */
+.pt-wrap{border-top:1px solid var(--bd);}
+.pt-btn{font-size:11px;color:var(--tx3);cursor:pointer;padding:5px 14px;display:block;text-align:center;}
+.pt-btn:hover{color:var(--a);}
+.pt-body{display:none;background:var(--bg1);padding:10px 14px;}
+.pt-body.open{display:block;}
+.pt-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;}
+.pt-row{display:flex;justify-content:space-between;padding:2px 0;font-size:11px;color:var(--tx3);border-bottom:.5px solid var(--bd);}
+.pt-row:last-child{border:none;}
+</style>
+
+<h2 style="position:absolute;left:-9999px">Supper Slot — food tumble slot powered by createEventEmitter pattern from Stake Engine Web SDK</h2>
+
+<div id="wrap">
+
+  <div class="top-bar">
+    <div class="logo">
+      <div class="logo-main">SUPPER SLOT</div>
+      <div class="logo-sub">POWERED BY createEventEmitter</div>
+    </div>
+    <div class="top-right">
+      <div class="mode-pill" id="mode-pill">BASE GAME</div>
+      <div class="jp-pill">JP <span id="jp-val">50,000</span></div>
+    </div>
+  </div>
+
+  <div class="emitter-log" id="emitter-log"></div>
+
+  <div class="canvas-wrap">
+    <div class="board-bg" id="board-bg">
+      <div class="steam-row">
+        <div class="sp" style="left:8%;animation-delay:0s"></div>
+        <div class="sp" style="left:26%;animation-delay:.8s"></div>
+        <div class="sp" style="left:50%;animation-delay:.3s"></div>
+        <div class="sp" style="left:72%;animation-delay:1.5s"></div>
+        <div class="sp" style="left:90%;animation-delay:.6s"></div>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="win-ov" id="win-ov">
+        <div class="ov-tier" id="ov-tier">WIN</div>
+        <div class="ov-type" id="ov-type"></div>
+        <div class="ov-amt" id="ov-amt"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="win-panel">
+    <div class="wp-block"><div class="wp-label">Round Win</div><div class="wp-val" id="wp-win">GC 0</div></div>
+    <div class="wp-block"><div class="wp-label">Tumbles</div><div class="wp-val" id="wp-tumble">0</div></div>
+    <div class="wp-block"><div class="wp-label">Multiplier</div><div class="wp-val" id="wp-mult">×1.0</div></div>
+    <div class="wp-block"><div class="wp-label">Free Spins</div><div class="wp-val" id="wp-fs">—</div></div>
+  </div>
+
+  <div class="stats">
+    <div class="si"><div class="si-v" id="s-bal">10,000</div><div class="si-l">Balance</div></div>
+    <div class="si"><div class="si-v" id="s-spins">0</div><div class="si-l">Spins</div></div>
+    <div class="si"><div class="si-v" id="s-best">0</div><div class="si-l">Best Win</div></div>
+    <div class="si"><div class="si-v" id="s-streak">0</div><div class="si-l">Streak</div></div>
+  </div>
+
+  <div class="controls">
+    <div class="c-left">
+      <div class="c-lbl">GC Balance</div>
+      <div class="c-val" id="c-bal">10,000.00</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
+      <div class="c-lbl">Bet per spin</div>
+      <div class="bet-row">
+        <div class="arr" id="bet-dn">&#8964;</div>
+        <div class="bet-v" id="bet-v">100.00</div>
+        <div class="arr" id="bet-up">&#8963;</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:7px;">
+      <div class="icon-btn" id="auto-btn">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      </div>
+      <div class="spin-btn go" id="spin-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+          <path d="M21 3v5h-5"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="buys">
+    <div class="buys-title">Super Buys — Feature Purchase</div>
+    <div class="buys-grid">
+      <div class="buy" data-buy="freespins" onclick="activateBuy('freespins')">
+        <div class="buy-name">Free Spins ×10</div>
+        <div class="buy-desc">10 spins, no bet deducted. Multiplier resets each spin.</div>
+        <div class="buy-price">GC 150</div>
+      </div>
+      <div class="buy" data-buy="wildstorm" onclick="activateBuy('wildstorm')">
+        <div class="buy-name">Wild Storm</div>
+        <div class="buy-desc">Wild plates seed every reel for 5 spins.</div>
+        <div class="buy-price">GC 300</div>
+      </div>
+      <div class="buy" data-buy="megamult" onclick="activateBuy('megamult')">
+        <div class="buy-name">Mega Multiplier</div>
+        <div class="buy-desc">Cascade multiplier starts ×2, grows faster, for 5 spins.</div>
+        <div class="buy-price">GC 250</div>
+      </div>
+      <div class="buy" data-buy="bonusfeast" onclick="activateBuy('bonusfeast')">
+        <div class="buy-name">Bonus Feast</div>
+        <div class="buy-desc">Board seeded with bonus stars — each doubles that tumble's win.</div>
+        <div class="buy-price">GC 400</div>
+      </div>
+    </div>
+    <div class="buy-active" id="buy-active"></div>
+  </div>
+
+  <div class="pt-wrap">
+    <span class="pt-btn" id="pt-btn">view pay table ▾</span>
+    <div class="pt-body" id="pt-body">
+      <div class="pt-grid">
+        <div class="pt-row"><span>🍕 Pizza</span><span>2× bet</span></div>
+        <div class="pt-row"><span>🌮 Taco</span><span>2.5×</span></div>
+        <div class="pt-row"><span>🍔 Burger</span><span>3×</span></div>
+        <div class="pt-row"><span>🍜 Ramen</span><span>4×</span></div>
+        <div class="pt-row"><span>🦞 Lobster</span><span>8×</span></div>
+        <div class="pt-row"><span>🥩 Steak</span><span>15×</span></div>
+        <div class="pt-row"><span>👨‍🍳 Head Chef</span><span>30×</span></div>
+        <div class="pt-row"><span>🍽️ Wild Plate</span><span>subs any dish</span></div>
+        <div class="pt-row"><span>⭐ Bonus Star</span><span>2× tumble win</span></div>
+        <div class="pt-row"><span>4-match</span><span>2× payout</span></div>
+        <div class="pt-row"><span>5+ match</span><span>4× payout</span></div>
+        <div class="pt-row"><span>each tumble</span><span>+0.5× mult</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+
+// ─── createEventEmitter (ported exactly from your createEventEmitter.ts) ────
+function createEventEmitter() {
+  const subscriptions = new Set();
+  const subscribeHandler = (fn) => { subscriptions.add(fn); return () => subscriptions.delete(fn); };
+  const subscribeHandlerMap = (map) => subscribeHandler((ev) => { const h = map[ev.type]; if(h) return h(ev); });
+  const broadcast = (ev) => { subscriptions.forEach(h => h(ev)); };
+  const broadcastAsync = (ev) => Promise.all(Array.from(subscriptions).map(h => h(ev)));
+  return { eventEmitter: { subscribeHandlerMap, broadcast, broadcastAsync } };
+}
+
+// ─── Game constants ──────────────────────────────────────────────────────────
+const SYMS=['🍕','🌮','🍔','🍜','🦞','🥩','👨‍🍳'];
+const WT=[24,20,17,14,10,8,7];
+const PAYS={'🍕':2,'🌮':2.5,'🍔':3,'🍜':4,'🦞':8,'🥩':15,'👨‍🍳':30};
+const WILD='🍽️', BONUS='⭐';
+const ROWS=7, COLS=7;
+const BUY_COSTS={freespins:150,wildstorm:300,megamult:250,bonusfeast:400};
+const WIN_LABELS=['','','','Three-Dish Combo','Four-Course Meal','Chef\'s Menu','Grand Banquet','Royal Feast'];
+const BETS=[50,100,250,500,1000,2500,5000];
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let bal=10000, bet=100, betIdx=1;
+let spinning=false, autoOn=false;
+let spinCount=0, bestWin=0, winStreak=0, jackpot=50000;
+let roundWin=0, tumbles=0, mult=1;
+let activeBuy=null, buySpinsLeft=0, fsLeft=0;
+let board=[];
+
+// ─── Instantiate the real event emitter ──────────────────────────────────────
+const { eventEmitter } = createEventEmitter();
+
+// ─── EmitterEvent handler map (subscribeHandlerMap pattern) ──────────────────
+// Each handler mirrors a Svelte component's subscribeOnMount block
+eventEmitter.subscribeHandlerMap({
+
+  // bookEvent: reveal ─ spin the reels, fill new board
+  reveal: async (ev) => {
+    log('bookEvent','reveal','Reels spinning — new board generating');
+    setModePill(fsLeft>0?'FREE SPINS':'BASE GAME');
+    initBoard();
+    renderBoard('spin');
+    await delay(480);
+    renderBoard('fall');
+    await delay(300);
+  },
+
+  // bookEvent: tumbleBoard (task-breakdown into sub-emitter events) ──────────
+  tumbleBoardInit: (ev) => {
+    log('broadcast','tumbleBoardInit','Highlighting '+ev.matched.size+' matched symbols');
+    ev.matched.forEach(idx => {
+      let el = getEl(Math.floor(idx/COLS), idx%COLS);
+      if(el) el.classList.add('hl');
+    });
+  },
+  tumbleBoardExplode: async (ev) => {
+    log('broadcastAsync','tumbleBoardExplode','Exploding '+ev.matched.size+' symbols → win: GC '+ev.win.toLocaleString());
+    await delay(340);
+    ev.matched.forEach(idx => {
+      let el = getEl(Math.floor(idx/COLS), idx%COLS);
+      if(el){ el.classList.remove('hl'); el.classList.add('explode'); }
+    });
+    await delay(400);
+  },
+  tumbleBoardRemoveExploded: (ev) => {
+    log('broadcast','tumbleBoardRemoveExploded','Nulling exploded positions');
+    ev.matched.forEach(idx => { let r=Math.floor(idx/COLS),c=idx%COLS; board[r][c]=null; });
+  },
+  tumbleBoardSlideDown: async (ev) => {
+    log('broadcastAsync','tumbleBoardSlideDown','Gravity drop + refill');
+    dropDown();
+    renderBoard('fall');
+    await delay(260);
+  },
+  boardSettle: (ev) => {
+    log('broadcast','boardSettle','Board settled — mult now ×'+ev.mult.toFixed(1));
+    updateWinPanel();
+  },
+
+  // bookEvent: setTotalWin ──────────────────────────────────────────────────
+  setTotalWin: (ev) => {
+    log('broadcast','setTotalWin','Round total: GC '+ev.amount.toLocaleString(), 'win');
+    document.getElementById('wp-win').textContent = 'GC '+ev.amount.toLocaleString();
+    let wcl = ev.amount > bet*50 ? 'big' : ev.amount > 0 ? 'win' : '';
+    document.getElementById('wp-win').className = 'wp-val '+ wcl;
+  },
+
+  // bookEvent: finalWin ─────────────────────────────────────────────────────
+  finalWin: async (ev) => {
+    if(ev.amount > 0){
+      winStreak++;
+      log('broadcast','finalWin','Win streak: '+winStreak+' — GC '+ev.amount.toLocaleString(), 'win');
+      if(ev.amount > bet*20) showWinOverlay(ev.amount);
+    } else {
+      winStreak=0;
+      log('broadcast','finalWin','No win this round','system');
+    }
+    if(ev.amount > bestWin) bestWin = ev.amount;
+    updateStats();
+  },
+
+  // bookEvent: updateFreeSpin ───────────────────────────────────────────────
+  updateFreeSpin: (ev) => {
+    log('broadcast','updateFreeSpin','Free spins remaining: '+ev.current+' / '+ev.total);
+    document.getElementById('wp-fs').textContent = ev.current+'/'+ev.total;
+    document.getElementById('wp-fs').className = 'wp-val '+(ev.current>0?'win':'');
+    updateBuyBanner();
+  },
+
+  // bookEvent: superBuyActivated ────────────────────────────────────────────
+  superBuyActivated: (ev) => {
+    log('broadcast','superBuyActivated','Buy: '+ev.buyType+' — cost: GC '+ev.cost);
+    setModePill(ev.buyType.toUpperCase());
+  },
+
+  // UI helpers
+  boardWinOverlay: async (ev) => { showWinOverlay(ev.amount); await delay(1400); },
+});
+
+// ─── bookEventHandlerMap (mirrors apps/lines/src/game/bookEventHandlerMap.ts) ─
+const bookEventHandlerMap = {
+
+  async reveal(bookEvent) {
+    await eventEmitter.broadcastAsync({ type:'reveal' });
+  },
+
+  async tumbleBoard(bookEvent) {
+    const { matched, win } = bookEvent;
+    eventEmitter.broadcast({ type:'tumbleBoardInit', matched });
+    await eventEmitter.broadcastAsync({ type:'tumbleBoardExplode', matched, win });
+    eventEmitter.broadcast({ type:'tumbleBoardRemoveExploded', matched });
+    await eventEmitter.broadcastAsync({ type:'tumbleBoardSlideDown' });
+    eventEmitter.broadcast({ type:'boardSettle', mult });
+  },
+
+  async setTotalWin(bookEvent) {
+    eventEmitter.broadcast({ type:'setTotalWin', amount: bookEvent.amount });
+  },
+
+  async finalWin(bookEvent) {
+    await eventEmitter.broadcastAsync({ type:'finalWin', amount: bookEvent.amount });
+  },
+
+  async updateFreeSpin(bookEvent) {
+    eventEmitter.broadcast({ type:'updateFreeSpin', current: bookEvent.current, total: bookEvent.total });
+  },
+
+  async superBuyActivated(bookEvent) {
+    eventEmitter.broadcast({ type:'superBuyActivated', buyType: bookEvent.buyType, cost: bookEvent.cost });
+  },
+};
+
+// ─── playBookEvents() — mirrors packages/utils-book/createPlayBookUtils.ts ──
+async function playBookEvents(book) {
+  log('system','playBookEvents','Book id:'+book.id+' | payoutMult:'+book.payoutMultiplier+'×');
+  for(const ev of book.events) {
+    const handler = bookEventHandlerMap[ev.type];
+    if(handler) await handler(ev);
+  }
+}
+
+// ─── Book generator (simulates RGS math response) ────────────────────────────
+function generateBook() {
+  roundWin=0; tumbles=0;
+  mult = activeBuy==='megamult'&&buySpinsLeft>0 ? 2 : 1;
+
+  let events=[], idx=0;
+  events.push({ index:idx++, type:'reveal' });
+
+  initBoard(); // pre-generate board to find cascades
+  let totalWin=0, cascades=0;
+  while(true){
+    let matched = findMatches();
+    if(matched.size < 3) break;
+    cascades++;
+    let win = scoreMatches(matched);
+    totalWin += win; roundWin += win; bal += win;
+    jackpot += Math.floor(bet*0.015);
+    events.push({ index:idx++, type:'tumbleBoard', matched, win });
+    matched.forEach(i=>{ let r=Math.floor(i/COLS),c=i%COLS; board[r][c]=null; });
+    dropDown();
+    mult = parseFloat((mult+0.5).toFixed(1));
+  }
+  if(fsLeft>0) events.push({ index:idx++, type:'updateFreeSpin', current:fsLeft, total:10 });
+  events.push({ index:idx++, type:'setTotalWin', amount:totalWin });
+  events.push({ index:idx++, type:'finalWin', amount:totalWin });
+
+  return { id: Math.floor(Math.random()*1e6), payoutMultiplier: totalWin/bet||0, events };
+}
+
+// ─── Spin entry point ────────────────────────────────────────────────────────
+async function doSpin() {
+  if(spinning) return;
+  let isFree = fsLeft > 0;
+  if(!isFree && bal < bet){ log('system','error','Insufficient balance'); return; }
+  spinning=true;
+  document.getElementById('spin-btn').classList.remove('go');
+  document.getElementById('spin-btn').classList.add('spinning');
+  document.getElementById('win-ov').className='win-ov';
+  document.getElementById('wp-win').className='wp-val';
+  document.getElementById('wp-win').textContent='GC 0';
+
+  if(isFree){ fsLeft--; } else { bal -= bet; }
+  spinCount++;
+
+  const book = generateBook(); // build book first (pre-simulates board)
+
+  // Re-init visual board for reveal animation
+  initBoard();
+  await playBookEvents(book);
+
+  if(activeBuy && activeBuy!=='freespins' && buySpinsLeft > 0){
+    buySpinsLeft--;
+    if(buySpinsLeft===0) clearBuy();
+    else updateBuyBanner();
+  }
+
+  updateStats(); updateWinPanel();
+  spinning=false;
+  document.getElementById('spin-btn').classList.add('go');
+  document.getElementById('spin-btn').classList.remove('spinning');
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function rndSym(){ let t=WT.reduce((a,b)=>a+b),r=Math.random()*t; for(let i=0;i<SYMS.length;i++){r-=WT[i];if(r<=0)return SYMS[i];} return SYMS[0]; }
+function mkCell(){
+  let r=Math.random();
+  if(activeBuy==='wildstorm'&&buySpinsLeft>0&&r<0.13)return WILD;
+  if(activeBuy==='bonusfeast'&&buySpinsLeft>0&&r<0.07)return BONUS;
+  if(r<0.03)return WILD; if(r<0.05)return BONUS;
+  return rndSym();
+}
+function initBoard(){ board=[]; for(let r=0;r<ROWS;r++){ board.push([]); for(let c=0;c<COLS;c++) board[r].push(mkCell()); } }
+function renderBoard(animCls){
+  const g=document.getElementById('grid'); g.innerHTML='';
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    let sym=board[r][c];
+    let d=document.createElement('div');
+    d.className='cell'+(sym===WILD?' wild':sym===BONUS?' bonus':'')+(animCls?' '+animCls:'');
+    if(animCls==='fall') d.style.animationDelay=(r*.028+c*.008)+'s';
+    d.textContent=sym;
+    if(sym===WILD){let b=document.createElement('span');b.className='badge';b.textContent='W';d.appendChild(b);}
+    if(sym===BONUS){let b=document.createElement('span');b.className='badge';b.textContent='★';d.appendChild(b);}
+    g.appendChild(d);
+  }
+}
+function getEl(r,c){ return document.getElementById('grid').children[r*COLS+c]; }
+function effSym(s){ return(s===WILD||s===BONUS||!s)?null:s; }
+
+function findMatches(){
+  let m=new Set();
+  for(let r=0;r<ROWS;r++){
+    let run=1,base=effSym(board[r][0]);
+    for(let c=1;c<COLS;c++){
+      let s=effSym(board[r][c]);
+      if(s&&base&&(s===base||board[r][c]===WILD||board[r][c-1]===WILD)){run++;}
+      else{if(run>=3)for(let k=c-run;k<c;k++)m.add(r*COLS+k);run=1;base=s||base;}
+    }
+    if(run>=3)for(let k=COLS-run;k<COLS;k++)m.add(r*COLS+k);
+  }
+  for(let c=0;c<COLS;c++){
+    let run=1,base=effSym(board[0][c]);
+    for(let r=1;r<ROWS;r++){
+      let s=effSym(board[r][c]);
+      if(s&&base&&(s===base||board[r][c]===WILD||board[r-1][c]===WILD)){run++;}
+      else{if(run>=3)for(let k=r-run;k<r;k++)m.add(k*COLS+c);run=1;base=s||base;}
+    }
+    if(run>=3)for(let k=ROWS-run;k<ROWS;k++)m.add(k*COLS+c);
+  }
+  return m;
+}
+function scoreMatches(matched){
+  let sc={}, hasBonus=false;
+  matched.forEach(i=>{ let s=board[Math.floor(i/COLS)][i%COLS]; if(s===BONUS){hasBonus=true;return;} if(s===WILD)return; sc[s]=(sc[s]||0)+1; });
+  let tot=0;
+  Object.entries(sc).forEach(([sym,cnt])=>{ let cb=cnt>=5?4:cnt>=4?2:1; tot+=bet*(PAYS[sym]||2)*cb; });
+  return Math.round(tot*mult*(hasBonus?2:1));
+}
+function dropDown(){
+  for(let c=0;c<COLS;c++){
+    let col=[]; for(let r=ROWS-1;r>=0;r--) if(board[r][c]!==null) col.push(board[r][c]);
+    while(col.length<ROWS) col.push(mkCell());
+    col.reverse(); for(let r=0;r<ROWS;r++) board[r][c]=col[r];
+  }
+}
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+function showWinOverlay(amt){
+  let tier=amt>bet*100?'MEGA WIN':amt>bet*50?'BIG WIN':amt>bet*20?'GREAT WIN':'WIN';
+  document.getElementById('ov-tier').textContent=tier;
+  document.getElementById('ov-type').textContent=amt>bet*20?'🍽️ SUPPER WINNER! 🍽️':'';
+  document.getElementById('ov-amt').textContent='GC '+amt.toLocaleString();
+  document.getElementById('win-ov').className='win-ov show';
+  setTimeout(()=>document.getElementById('win-ov').className='win-ov',1600);
+}
+
+function updateWinPanel(){
+  document.getElementById('wp-tumble').textContent=tumbles;
+  document.getElementById('wp-mult').textContent='×'+mult.toFixed(1);
+  document.getElementById('wp-mult').className='wp-val'+(mult>1?' cascade':'');
+}
+function updateStats(){
+  document.getElementById('s-bal').textContent=Math.round(bal).toLocaleString();
+  document.getElementById('s-spins').textContent=spinCount;
+  document.getElementById('s-best').textContent=Math.round(bestWin).toLocaleString();
+  document.getElementById('s-streak').textContent=winStreak;
+  document.getElementById('c-bal').textContent=bal.toFixed(2);
+  document.getElementById('bet-v').textContent=bet.toFixed(2);
+  document.getElementById('jp-val').textContent=jackpot.toLocaleString();
+}
+function setModePill(txt){ document.getElementById('mode-pill').textContent=txt; }
+
+// ─── Emitter log (shows broadcast / broadcastAsync calls live) ───────────────
+let logRows=[];
+function log(kind, evType, msg, extra){
+  let row=document.createElement('div');
+  row.className='log-row';
+  let tag=document.createElement('span');
+  tag.className='log-ev '+(extra||kind);
+  let prefix=kind==='broadcastAsync'?'await broadcastAsync':kind==='broadcast'?'broadcast':'';
+  tag.textContent=(prefix?prefix+'(':'')+(prefix?'':kind+'  ')+(evType)+(prefix?')':'');
+  let m=document.createElement('span'); m.className='log-msg'; m.textContent='— '+msg;
+  row.appendChild(tag); row.appendChild(m);
+  let el=document.getElementById('emitter-log');
+  // mark old rows stale
+  Array.from(el.children).forEach(c=>c.classList.add('stale'));
+  el.appendChild(row);
+  el.scrollTop=el.scrollHeight;
+  logRows.push(row);
+  if(logRows.length>40){ logRows[0].remove(); logRows.shift(); }
+}
+
+// ─── Super Buy logic ──────────────────────────────────────────────────────────
+function activateBuy(type){
+  let cost=BUY_COSTS[type];
+  if(bal<cost){ log('system','error','Insufficient balance for '+type); return; }
+  if(activeBuy===type){ clearBuy(); return; }
+  clearBuy();
+  bal-=cost; activeBuy=type;
+  if(type==='freespins'){fsLeft=10;buySpinsLeft=0;}
+  else{buySpinsLeft=5;fsLeft=0;}
+  document.querySelector('[data-buy="'+type+'"]').classList.add('on');
+  updateBuyBanner(); updateStats();
+  bookEventHandlerMap.superBuyActivated({ type:'superBuyActivated', buyType:type, cost });
+  if(type==='freespins') eventEmitter.broadcast({ type:'updateFreeSpin', current:10, total:10 });
+}
+function clearBuy(){
+  if(!activeBuy)return;
+  document.querySelector('[data-buy="'+activeBuy+'"]')?.classList.remove('on');
+  activeBuy=null;buySpinsLeft=0;fsLeft=0;
+  document.getElementById('buy-active').style.display='none';
+  document.getElementById('wp-fs').textContent='—';
+  document.getElementById('wp-fs').className='wp-val';
+  setModePill('BASE GAME');
+}
+function updateBuyBanner(){
+  let el=document.getElementById('buy-active');
+  if(!activeBuy){el.style.display='none';return;}
+  el.style.display='block';
+  let left=activeBuy==='freespins'?fsLeft:buySpinsLeft;
+  let names={freespins:'Free Spins',wildstorm:'Wild Storm',megamult:'Mega Multiplier',bonusfeast:'Bonus Feast'};
+  el.textContent=names[activeBuy]+' active — '+left+' spin'+(left!==1?'s':'')+' remaining';
+}
+
+// ─── Controls ────────────────────────────────────────────────────────────────
+document.getElementById('spin-btn').addEventListener('click', doSpin);
+document.getElementById('bet-up').addEventListener('click',()=>{ if(betIdx<BETS.length-1){betIdx++;bet=BETS[betIdx];updateStats();} });
+document.getElementById('bet-dn').addEventListener('click',()=>{ if(betIdx>0){betIdx--;bet=BETS[betIdx];updateStats();} });
+document.getElementById('auto-btn').addEventListener('click', async()=>{
+  if(autoOn||spinning)return; autoOn=true;
+  document.getElementById('auto-btn').classList.add('on');
+  for(let i=0;i<5;i++){ await doSpin(); await delay(550); }
+  autoOn=false; document.getElementById('auto-btn').classList.remove('on');
+});
+document.getElementById('pt-btn').addEventListener('click',()=>{
+  let b=document.getElementById('pt-body'); b.classList.toggle('open');
+  document.getElementById('pt-btn').textContent=b.classList.contains('open')?'hide pay table ▴':'view pay table ▾';
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+initBoard(); renderBoard(); updateStats(); updateWinPanel();
+log('system','init','createEventEmitter() instantiated — subscribeHandlerMap registered');
+log('system','init','bookEventHandlerMap ready — awaiting first spin');
+
+})();
+</script>
